@@ -163,7 +163,7 @@ if (!function_exists('bo_column_tools')) {
       $seen = [];
       foreach ($rows as $r) {
         $tool = $r['cells'][$sk]['tool'] ?? null;
-        if ($tool !== null) $seen[bo_tool_label($tool)] = true;
+        if ($tool !== null && ($r['cells'][$sk]['state'] ?? '') !== 'planned') $seen[bo_tool_label($tool)] = true;
       }
       ksort($seen);   // "Duplicacy" sorts before "rclone": the versioned tool first
       $out[$sk] = $seen ? implode(' + ', array_keys($seen)) : ($sk === 'a' ? 'photos only' : 'Duplicacy');
@@ -235,6 +235,86 @@ if (!function_exists('bo_paused')) {
     $raw = trim(bo_conf('BW_PAUSED', 'icloud'));
     if ($raw === '') return [];
     return array_values(array_filter(preg_split('/\s+/', $raw)));
+  }
+}
+
+if (!function_exists('bo_parts')) {
+  /* Duplicacy sets shown inside another dataset's row, as part=row. Immich's
+     media backup (tower-immich-media) is the versioned copy of all of Immich, so
+     its coverage takes the Immich row's cell on its cloud; the database-only set
+     of the row itself is kept as a footnote in that cell. */
+  function bo_parts() {
+    $out = [];
+    $raw = trim(bo_conf('BW_PARTS', ''));
+    if ($raw === '') return $out;
+    foreach (preg_split('/\s+/', $raw) as $e) {
+      if (strpos($e, '=') === false) continue;
+      [$part, $row] = explode('=', $e, 2);
+      if ($part !== '' && $row !== '') $out[$part] = $row;
+    }
+    return $out;
+  }
+}
+
+if (!function_exists('bo_scopes')) {
+  /* What a dataset's own Duplicacy set covers when that is less than the whole
+     dataset, as row=words separated by |, e.g. immich=database and settings only. */
+  function bo_scopes() {
+    $out = [];
+    foreach (explode('|', bo_conf('BW_SCOPES', '')) as $e) {
+      if (strpos($e, '=') === false) continue;
+      [$share, $words] = explode('=', $e, 2);
+      if (trim($share) !== '' && trim($words) !== '') $out[trim($share)] = trim($words);
+    }
+    return $out;
+  }
+}
+
+if (!function_exists('bo_design')) {
+  /* The backup design being moved to, as dataset:cloud=tool,cloud=tool. Empty
+     means no move is under way and every cell is just what runs today.
+     A cell the design wants and nothing feeds yet is planned; a live cell the
+     design drops is retiring; a live cell the design feeds with another tool is
+     moving. A dataset the design does not name is left as it is. */
+  function bo_design() {
+    $out = [];
+    $raw = trim(bo_conf('BW_DESIGN', ''));
+    if ($raw === '') return $out;
+    foreach (preg_split('/\s+/', $raw) as $e) {
+      if (strpos($e, ':') === false) continue;
+      [$share, $cells] = explode(':', $e, 2);
+      $out[$share] = [];
+      foreach (explode(',', $cells) as $kv) {
+        if (strpos($kv, '=') === false) continue;
+        [$k, $tool] = explode('=', $kv, 2);
+        if (isset(bo_clouds()[$k]) && $tool !== '') $out[$share][$k] = $tool;
+      }
+    }
+    return $out;
+  }
+}
+
+if (!function_exists('bo_steps')) {
+  /* The move to the new design as numbered steps, state~text separated by |.
+     States: done, now (running), go (waiting for the owner's go), next. */
+  function bo_steps() {
+    $out = [];
+    foreach (explode('|', bo_conf('BW_STEPS', '')) as $e) {
+      $f = explode('~', $e, 2);
+      if (count($f) < 2 || trim($f[1]) === '') continue;
+      $state = trim($f[0]);
+      if (!in_array($state, ['done', 'now', 'go', 'next'], true)) $state = 'next';
+      $out[] = ['state' => $state, 'text' => trim($f[1])];
+    }
+    return $out;
+  }
+}
+
+if (!function_exists('bo_design_what')) {
+  /* A tool in the words the design uses for it. */
+  function bo_design_what($tool) {
+    return ['Duplicacy' => 'versioned backup', 'rclone' => 'plain synced copy',
+            'photos only' => 'photos-only copy'][bo_tool_label($tool)] ?? 'copy';
   }
 }
 
@@ -498,8 +578,46 @@ if (!function_exists('bo_clone_cell')) {
 if (!function_exists('bo_cell_text')) {
   /* Every way a cell is put into words - short word, tooltip, expanded detail -
      in one place for the tile and the page. The tooltip has no "Source" line;
-     callers add it. Detail is HTML. */
+     callers add it. Detail is HTML.
+
+     The move to the new design is said here too, so a cell that is protected
+     today but about to change never reads as the finished picture. */
   function bo_cell_text($sk, $c) {
+    $state = $c['state'] ?? 'na';
+    $head = bo_clouds()[$sk]['full'] . ' - ' . (isset($c['tool']) ? bo_tool_label($c['tool']) : 'Duplicacy');
+    if ($state === 'planned') {
+      $what = bo_design_what($c['tool'] ?? '');
+      return ['word' => 'planned',
+              'tip' => $head . "\nPlanned in the new backup design: a " . $what
+                     . "\nNot running yet, so it does not count toward the score",
+              'detail' => "planned <span class='bo-dim'>" . $what . " in the new design</span>"];
+    }
+    $t = bo_cell_text_base($sk, $c);
+    $h = function ($s) { return htmlspecialchars((string)$s, ENT_QUOTES); };
+    $notes = []; $dim = [];
+    if (!empty($c['scope'])) {
+      $notes[] = ucfirst($c['scope']);
+      $dim[] = $c['scope'];
+    }
+    if (!empty($c['own']) && preg_match('/^r([0-9]+)@(.*)$/', $c['own'], $m)) {
+      $notes[] = 'The database and settings are also backed up on their own: revision ' . $m[1] . ', ' . strip_tags(bo_when(bo_parse_stamp($m[2])));
+    }
+    if (!empty($c['move'])) {
+      $notes[] = 'New design: this becomes a ' . bo_design_what($c['move']) . ' (' . bo_tool_label($c['move']) . ')';
+      $dim[] = 'moving to ' . bo_tool_label($c['move']);
+    }
+    if (!empty($c['retiring'])) {
+      $notes[] = 'New design: this copy is retired once its replacement is proven';
+      $dim[] = 'retiring';
+    }
+    if ($notes) $t['tip'] .= "\n" . implode("\n", $notes);
+    if ($dim)   $t['detail'] .= " <span class='bo-dim'>&#183; " . $h(implode(', ', $dim)) . "</span>";
+    return $t;
+  }
+}
+
+if (!function_exists('bo_cell_text_base')) {
+  function bo_cell_text_base($sk, $c) {
     $state = $c['state'] ?? 'na';
     $m = bo_mark($state);
     $h = function ($s) { return htmlspecialchars((string)$s, ENT_QUOTES); };
@@ -622,6 +740,15 @@ if (!function_exists('bo_dur')) {
   }
 }
 
+if (!function_exists('bo_hms')) {
+  /* Duplicacy prints time left as H:MM:SS, which on a page reads as a clock
+     time ("ETA 13:20:26"). Turn it into the same "13h 20m" as rclone's. */
+  function bo_hms($t) {
+    if (!preg_match('/^(\d+):(\d{1,2}):(\d{1,2})$/', trim((string)$t), $m)) return trim((string)$t);
+    return bo_dur($m[1] * 3600 + $m[2] * 60 + $m[3]);
+  }
+}
+
 
 if (!function_exists('bo_quota')) {
   /* Per-provider headroom, from the hourly collector.
@@ -695,7 +822,9 @@ if (!function_exists('bo_plan')) {
 
     /* Display order: configured targets, mirror-only shares, then deliberately
        paused datasets. Paused rows remain visible but never lower the score. */
-    $order = array_keys($sets);
+    $parts  = bo_parts();
+    $design = bo_design();
+    $order = array_values(array_filter(array_keys($sets), function ($s) use ($parts) { return !isset($parts[$s]); }));
     foreach ($mirrored as $m) if (!in_array($m, $order, true)) $order[] = $m;
     foreach ($paused as $p) if (!in_array($p, $order, true)) $order[] = $p;
 
@@ -706,8 +835,11 @@ if (!function_exists('bo_plan')) {
       if (!is_dir('/mnt/user/' . $share)) continue;   // configured but gone
       $isPaused = in_array($share, $paused, true);
       $targets = [];
+      $planned = []; $moves = []; $retiring = [];
       if (!$isPaused) {
-        foreach ($sets[$share] ?? [] as $storage) {
+        $stores = $sets[$share] ?? [];
+        foreach ($parts as $part => $row) if ($row === $share) $stores = array_merge($stores, $sets[$part] ?? []);
+        foreach ($stores as $storage) {
           foreach (['g', 'd'] as $k) {
             if (in_array($storage, $map[$k], true)) $targets[$k] = 'duplicacy';
           }
@@ -717,6 +849,13 @@ if (!function_exists('bo_plan')) {
            use it, so a share with both keeps reporting its versioned backup. */
         if ($dc && $dc['share'] === $share && !isset($targets['g'])) $targets['g'] = 'clone';
         if ($ap && $ap['share'] === $share) $targets['a'] = 'amazon';
+        if (isset($design[$share])) {
+          foreach ($design[$share] as $k => $tool) {
+            if (!isset($targets[$k]))                 { $targets[$k] = $tool; $planned[$k] = true; }
+            elseif ($targets[$k] !== $tool)           $moves[$k] = $tool;
+          }
+          foreach ($targets as $k => $_) if (!isset($design[$share][$k])) $retiring[$k] = true;
+        }
       }
       if (!$targets && !$isPaused) continue;          // nothing to report on
 
@@ -727,6 +866,7 @@ if (!function_exists('bo_plan')) {
         'tint'    => bo_tint_for($share),
         'targets' => $targets,
         'paused'  => $isPaused,
+        'planned' => $planned, 'moves' => $moves, 'retiring' => $retiring,
       ];
     }
     return $plan;
@@ -777,11 +917,30 @@ if (!function_exists('bo_state')) {
         $have[$b[0]] = isset($b[1]) ? $b[1] : '-';
       }
 
+      /* A part's coverage takes the row's cell on its cloud; what the row's own
+         set says there is kept as the footnote. */
+      $own = []; $fromPart = [];
+      foreach (bo_parts() as $part => $row) {
+        if ($row !== $share) continue;
+        foreach (explode('|', $get($cov, 'cov_' . str_replace('-', '_', $part))) as $pp) {
+          if ($pp === '') continue;
+          $b = explode(':', $pp, 2);
+          if (isset($have[$b[0]])) $own[$b[0]] = $have[$b[0]];
+          $have[$b[0]] = isset($b[1]) ? $b[1] : '-';
+          $fromPart[$b[0]] = true;
+        }
+      }
+      $partOf = [];
+      foreach (bo_parts() as $part => $row) if ($row === $share) $partOf[] = $part;
+
       $isPaused = !empty($spec['paused']);
       $cells = []; $ok = 0; $n = 0; $rowNewest = null;
       foreach (array_keys(bo_clouds()) as $sk) {
         if ($isPaused) { $cells[$sk] = ['state' => 'paused']; continue; }
         if (!isset($spec['targets'][$sk])) { $cells[$sk] = ['state' => 'na']; continue; }
+        /* Planned cells show the design but are not backups yet, so they are
+           neither a gap nor a slot in the score. */
+        if (!empty($spec['planned'][$sk])) { $cells[$sk] = ['state' => 'planned', 'tool' => $spec['targets'][$sk]]; continue; }
         $n++; $slots++;
         $tool = $spec['targets'][$sk];
         /* Amazon and the Drive clone are not in Duplicacy's coverage file; their
@@ -813,6 +972,22 @@ if (!function_exists('bo_state')) {
         }
       }
 
+      /* What the move to the new design means for each live cell. */
+      $scope = bo_scopes()[$share] ?? '';
+      foreach ($cells as $sk => &$cell) {
+        if (in_array($cell['state'] ?? 'na', ['na', 'paused', 'planned'], true)) continue;
+        if (isset($spec['moves'][$sk]))     $cell['move'] = $spec['moves'][$sk];
+        if (!empty($spec['retiring'][$sk])) $cell['retiring'] = true;
+        if (($cell['tool'] ?? '') === 'duplicacy' && $partOf) {
+          if (isset($own[$sk])) {
+            $cell['own'] = $own[$sk];
+          } elseif ($scope !== '' && empty($fromPart[$sk])) {
+            $cell['scope'] = $scope;
+          }
+        }
+      }
+      unset($cell);
+
       $ik = 'inv_' . str_replace('-', '_', $share);
       $rows[] = [
         'share' => $share, 'title' => $spec['title'], 'icon' => $spec['icon'], 'tint' => $spec['tint'],
@@ -836,9 +1011,10 @@ if (!function_exists('bo_state')) {
       }
       $act = [
         'what' => 'Backing up', 'target' => $target, 'tool' => 'Duplicacy',
-        'name' => $get($live, 'repo'),
+        /* a part (Immich's media set) is named after the row it feeds */
+        'name' => bo_title_for(bo_parts()[$get($live, 'repo')] ?? $get($live, 'repo')),
         'pct'  => (float)str_replace('%', '', $get($live, 'pct', '0')),
-        'rate' => $get($live, 'speed'), 'eta' => $get($live, 'eta'),
+        'rate' => $get($live, 'speed'), 'eta' => bo_hms($get($live, 'eta')),
         'done' => '', 'total' => '',
       ];
     } elseif ($get($rc, 'rc_state') === 'running') {
@@ -965,9 +1141,15 @@ if (!function_exists('bo_live_json')) {
 
     if ($g($live, 'status') === 'running' && $g($live, 'repo') !== '') {
       $p = (float)str_replace('%', '', $g($live, 'pct', '0'));
-      return ['running' => true, 'name' => $g($live, 'repo'), 'pct' => round($p, 1),
-              'bytes' => '', 'rate' => $g($live, 'speed'), 'eta' => $g($live, 'eta'),
-              'inflight' => 'Duplicacy to Google Drive'];
+      $to = 'Duplicacy storage';
+      foreach (bo_storage_map() as $cloud => $names) {
+        if (in_array($g($live, 'storage'), $names, true)) { $to = $cloud === 'g' ? 'Google Drive' : 'Dropbox'; break; }
+      }
+      /* same name as the full render, so the 1s tick does not swap the title
+         for the snapshot id */
+      return ['running' => true, 'name' => bo_title_for(bo_parts()[$g($live, 'repo')] ?? $g($live, 'repo')),
+              'pct' => round($p, 1), 'bytes' => '', 'rate' => $g($live, 'speed'),
+              'eta' => bo_hms($g($live, 'eta')), 'inflight' => 'Duplicacy to ' . $to];
     }
 
     if ($g($rc, 'rc_state') === 'running') {
@@ -1046,6 +1228,9 @@ if (!function_exists('bo_mark')) {
       case 'behind':
         return ['svg' => "<svg width='$px' height='$px' viewBox='0 0 12 12'><circle cx='6' cy='6' r='5' fill='{$p['amber']}'/></svg>",
                 'tip' => 'Partly copied - some files are not there yet', 'word' => 'behind', 'colour' => $p['amber']];
+      case 'planned':
+        return ['svg' => "<svg width='$px' height='$px' viewBox='0 0 12 12'><circle cx='6' cy='6' r='4.3' fill='none' stroke='{$p['blue']}' stroke-width='1.3' stroke-dasharray='2 1.6'/><circle cx='6' cy='6' r='1.5' fill='{$p['blue']}'/></svg>",
+                'tip' => 'Planned - part of the new backup design, not running yet', 'word' => 'planned', 'colour' => $p['grey']];
       case 'paused':
         return ['svg' => "<svg width='$px' height='$px' viewBox='0 0 12 12'><circle cx='6' cy='6' r='5' fill='#64748b'/><rect x='4' y='3.3' width='1.3' height='5.4' rx='.4' fill='white'/><rect x='6.7' y='3.3' width='1.3' height='5.4' rx='.4' fill='white'/></svg>",
                 'tip' => 'Cloud backup paused by policy', 'word' => 'paused', 'colour' => '#64748b'];
@@ -1259,8 +1444,11 @@ if (!function_exists('bo_render')) {
             . "<div class='bo-bar'><div class='bo-bar-fill' id='bo-bar' style='width:{$pct}%'></div>"
             . "<div class='bo-bar-lbl' id='bo-pct'>" . round($pct) . "%</div></div>"
             . "<div class='bo-act-stats'>"
-            . "<span>" . bo_icon('files', 15, $p['grey']) . " <span id='bo-bytes'>"
-            . $h(trim($a['done'] . ' / ' . $a['total'], ' /')) . "</span></span>"
+            /* Duplicacy reports no byte counts; an icon with nothing after it
+               looks broken, so the whole stat is left out */
+            . ($a['done'] . $a['total'] === '' ? ''
+               : "<span>" . bo_icon('files', 15, $p['grey']) . " <span id='bo-bytes'>"
+                 . $h(trim($a['done'] . ' / ' . $a['total'], ' /')) . "</span></span>")
             . "<span>" . bo_icon('pulse', 15, $p['green']) . " <span id='bo-rate'>" . $h($a['rate']) . "</span></span>"
             . "<span>" . bo_icon('clock', 15, $p['grey']) . " ETA <span id='bo-eta'>"
             . $h($a['eta'] !== '' ? $a['eta'] : '?') . "</span></span>"
@@ -1410,7 +1598,18 @@ if (!function_exists('bo_render')) {
                  . " (" . $x['pct'] . "% used)",
         'why'   => $frac < 0.05
                    ? "Almost full. The next run is likely to fail part-way, which leaves an incomplete copy rather than an obvious error."
-                   : "Running low. Free space or raise the plan before the next large dataset needs it.",
+                   : "Running low. Every large upload must be checked against this figure before it starts.",
+        'cmd'   => '',
+      ];
+    }
+    /* A step of the move to the new design that waits on the owner is a task
+       like any other: nothing moves until they say go. */
+    foreach (bo_steps() as $i => $step) {
+      if ($step['state'] !== 'go') continue;
+      $tasks[] = [
+        'title' => 'New backup design',
+        'what'  => 'step ' . ($i + 1) . ' waits for your go',
+        'why'   => $h($step['text']),
         'cmd'   => '',
       ];
     }
@@ -1421,6 +1620,29 @@ if (!function_exists('bo_render')) {
         'why'   => "Individual files failed to transfer; the run itself continued.",
         'cmd'   => 'tail -50 ' . escapeshellarg(bo_rclone_dir() . '/logs/dropbox-sync-' . date('Y-m-d') . '.log'),
       ];
+    }
+
+    /* ---- the move to the new design, step by step ---- */
+    $steps = bo_steps();
+    if ($steps) {
+      $doneN = count(array_filter($steps, function ($x) { return $x['state'] === 'done'; }));
+      $out .= "<div class='bo-plan'><div class='bo-plan-h'>" . bo_icon('refresh', 16, $p['blue'])
+            . " Moving to the new backup design <span class='bo-dim'>" . $doneN . " of " . count($steps) . " steps done</span></div>"
+            . "<div class='bo-plan-goal'>Goal: every dataset has one versioned backup and one plain synced copy, and every photo is also on Amazon.</div>";
+      $look = [
+        'done' => [bo_icon('check', 14, $p['green']), 'done'],
+        'now'  => [bo_icon('sync', 14, $p['blue']), 'running'],
+        'go'   => [bo_icon('alert', 14, $p['amber']), 'waits for your go'],
+        'next' => [bo_icon('clock', 14, $p['grey']), 'later'],
+      ];
+      foreach ($steps as $i => $step) {
+        [$ico, $word] = $look[$step['state']];
+        $out .= "<div class='bo-step bo-step-" . $step['state'] . "'>"
+              . "<div class='bo-task-b'>" . $ico . "</div>"
+              . "<div class='bo-task-t'><div class='bo-task-h'>" . ($i + 1) . ". " . $h($step['text'])
+              . " <span class='bo-dim'>&#183; " . $word . "</span></div></div></div>";
+      }
+      $out .= "</div>";
     }
 
     if ($tasks) {

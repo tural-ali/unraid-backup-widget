@@ -153,6 +153,21 @@ $body = "# backup-widget configuration\n"
       . 'BW_RC_USER="'   . $rcUser . "\"\n"
       . ($titles ? "\n" . 'BW_TITLES="' . implode(';', $titles) . "\"\n" : "");
 
+/* Keys the form does not edit are kept as they were. They are maintained by
+   hand (the move to a new backup design, parts and scopes of a dataset), and a
+   save from this page must not quietly wipe them. A value carrying anything bash
+   would expand inside double quotes is dropped rather than written back. */
+$old = is_file($path) ? @parse_ini_file($path) : [];
+$kept = '';
+foreach (['BW_MIRROR_CLASSES', 'BW_REPO_LOGS', 'BW_PARTS', 'BW_SCOPES', 'BW_EXCLUDES',
+          'BW_DESIGN', 'BW_STEPS'] as $k) {
+  if (!is_array($old) || !isset($old[$k])) continue;
+  $v = (string)$old[$k];
+  if (preg_match('/["$`\\\\\r\n]/', $v)) continue;
+  $kept .= $k . '="' . $v . "\"\n";
+}
+if ($kept !== '') $body .= "\n# maintained by hand, kept across saves\n" . $kept;
+
 /* Atomic replace: a half-written file that bash sources at the wrong moment is
    worse than the previous one. */
 $tmp = $path . '.tmp';

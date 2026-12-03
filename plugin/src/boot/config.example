@@ -24,6 +24,36 @@ BW_SETS="paperless:gdrive,dropbox appdata:gdrive,dropbox immich:gdrive,dropbox"
 # Optional source-root overrides. Most datasets default to /mnt/user/<dataset>.
 BW_REPO_ROOTS="immich=/mnt/user/immich/backups"
 
+# Logs of repos whose backup runs from its own script, as repo=/path. Lets the
+# tile show a days-long seed that never writes the nightly backup log.
+BW_REPO_LOGS=""
+
+# Top-level folders a backup filter leaves out, as share=dir,dir. The page
+# shows the size the backup carries. Example, the archive's phone-media hold
+#   BW_EXCLUDES="family-archive=.phone-removed"
+BW_EXCLUDES=""
+
+# Duplicacy sets shown inside another dataset's row, as part=row. The part's
+# coverage takes the row's cell on its cloud. Example, a media set inside Immich
+#   BW_PARTS="immich-media=immich"
+BW_PARTS=""
+
+# What a dataset's own set covers when that is less than the whole dataset, as
+# row=words, entries separated by a vertical bar.
+BW_SCOPES=""
+
+# The backup design being moved to, as dataset=cloud-tool pairs written
+# dataset then a colon then cloud=tool,cloud=tool. Clouds are g, d and a; tools
+# are duplicacy, rclone, clone and amazon. Empty means no move is under way.
+# A cell the design wants and nothing feeds yet shows as planned; a live cell it
+# drops shows as retiring; a live cell it feeds with another tool shows as moving.
+BW_DESIGN=""
+
+# The move to that design as steps, state~text separated by a vertical bar.
+# States are done, now, go (waits for the owner) and next. Shown as a step list
+# on the Tools page and one line on the tile; a go step joins Needs attention.
+BW_STEPS=""
+
 # Shares the rclone mirror covers. Must match SHARES in your sync script.
 BW_MIRRORED=""
 

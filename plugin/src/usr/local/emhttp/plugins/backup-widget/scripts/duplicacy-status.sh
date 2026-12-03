@@ -20,13 +20,28 @@ PLOG="$D/logs/paperless-$(date +%F).log"
 
 status="idle"; repo=""; storage=""; pct=""; speed=""; eta=""
 
+# The repo a backup process belongs to, from its working directory; fails for a
+# directory that is no known repo. Real paths count too: appdata is a symlink
+# into the cache pool, so the Immich media backup runs under /mnt/cache.
 repo_for_cwd() {
   local cwd="$1" entry share root
   for entry in ${BW_REPO_ROOTS:-}; do
     share="${entry%%=*}"; root="${entry#*=}"
-    [ "$cwd" = "$root" ] && { printf '%s' "$share"; return; }
+    if [ "$cwd" = "$root" ] || [ "$cwd" = "$(realpath "$root" 2>/dev/null)" ]; then
+      printf '%s' "$share"; return 0
+    fi
   done
-  printf '%s' "${cwd##*/}"
+  case "$cwd" in /mnt/user/*) printf '%s' "${cwd##*/}"; return 0 ;; esac
+  return 1
+}
+
+# A repo whose backup runs from its own script and logs elsewhere (BW_REPO_LOGS).
+repo_log() {
+  local entry
+  for entry in ${BW_REPO_LOGS:-}; do
+    [ "${entry%%=*}" = "$1" ] && { printf '%s' "${entry#*=}"; return 0; }
+  done
+  return 1
 }
 
 storage_for_repo() {
@@ -51,9 +66,13 @@ fi
 # Is a backup running? Identify the repo from the process working directory.
 for p in $(pgrep -f "duplicacy backup" 2>/dev/null); do
   cwd=$(readlink "/proc/$p/cwd" 2>/dev/null)
-  case "$cwd" in
-    /mnt/user/*) status="running"; repo=$(repo_for_cwd "$cwd"); storage=$(storage_for_repo "$repo"); break ;;
-  esac
+  if repo=$(repo_for_cwd "$cwd"); then
+    status="running"
+    storage=$(tr '\0' ' ' < "/proc/$p/cmdline" 2>/dev/null | sed -nE 's/.*-storage ([^ ]+).*/\1/p')
+    [ -n "$storage" ] || storage=$(storage_for_repo "$repo")
+    break
+  fi
+  repo=""
 done
 
 # Most recent progress line from whichever log was touched last
@@ -62,9 +81,20 @@ done
 # whichever nightly repo finished last - that is how "family-archive 97%" was
 # really appdata finishing. Consider the undated backup-*.log files too and let
 # mtime decide, which is what "most recently touched" was always meant to mean.
+# shellcheck disable=SC2012  # backup-YYYY-MM-DD.log style names only
 newest=$(ls -t "$D"/logs/*-"$(date +%F)".log "$D"/logs/backup-*.log 2>/dev/null | head -1)
 [ -n "$newest" ] || newest="$LOG"
-if [ -f "$newest" ]; then
+if [ "$status" = "running" ] && own=$(repo_log "$repo") && [ -f "$own" ]; then
+  # One repo per log, so its last progress line is simply its own.
+  line=$(tail -n 20 "$own" | grep -E "(Uploaded|Skipped) chunk" | tail -1)
+  if [ -n "$line" ]; then
+    speed=$(echo "$line" | grep -oE '[0-9.]+[KMG]B/s' | tail -1)
+    pct=$(echo "$line" | grep -oE '[0-9.]+%' | tail -1)
+    eta=$(echo "$line" | sed -nE 's/.*B\/s ([0-9a-zA-Z: ]+) [0-9.]+%.*/\1/p')
+  else
+    eta="scanning"
+  fi
+elif [ -f "$newest" ]; then
   # backup.sh appends every repo to one log in sequence, and progress lines do
   # not name their repo. So a progress line is only valid for the repo we
   # detected from the process CWD if no NEW repo has started since that line.

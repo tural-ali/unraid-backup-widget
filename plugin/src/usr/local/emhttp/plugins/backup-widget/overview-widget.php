@@ -152,7 +152,9 @@ if (!function_exists('bo_render_widget')) {
             . "<div class='bw-act-l'><b id='bw-name'>" . $h($a['name']) . "</b> "
             . "&#8594; " . $h($a['target'])
             . " <span class='bw-tool'>" . $h($a['tool']) . "</span></div>"
-            . "<div class='bw-file'>Uploading <span id='bw-file'>" . $h($file) . "</span></div>"
+            /* Duplicacy names no file; a bare "Uploading" under the title reads as a
+               missing value, so the line only appears when there is a name */
+            . ($file === '' ? '' : "<div class='bw-file'>Uploading <span id='bw-file'>" . $h($file) . "</span></div>")
             . "<div class='bw-bar'>"
             . "<div class='bw-bar-f' id='bw-bar' style='width:{$pct}%'>"
             . "<span class='bw-pct-in' id='bw-pct'>" . ($inside ? round($pct) . '%' : '') . "</span>"
@@ -160,7 +162,7 @@ if (!function_exists('bo_render_widget')) {
             . "<span class='bw-pct-out' id='bw-pct-out'>" . ($inside ? '' : round($pct) . '%') . "</span>"
             . "</div>"
             . "<div class='bw-act-s'>"
-            . "<span id='bw-bytes'>" . $h(trim($a['done'] . ' / ' . $a['total'], ' /')) . "</span>"
+            . ($a['done'] . $a['total'] === '' ? '' : "<span id='bw-bytes'>" . $h(trim($a['done'] . ' / ' . $a['total'], ' /')) . "</span>")
             . "<span id='bw-rate'>" . $h($a['rate']) . "</span>"
             . "<span>ETA <span id='bw-eta'>" . $h($a['eta'] !== '' ? $a['eta'] : '?') . "</span></span>"
             . "</div></div>";
@@ -228,6 +230,10 @@ if (!function_exists('bo_render_widget')) {
         } else {
           $word = $h(bo_cell_text($sk, $c)['word']);
         }
+        /* The move to the new design, in the fewest words the tile can spare. */
+        $move = !empty($c['retiring']) ? 'retiring' : (!empty($c['move']) ? 'moving to ' . bo_tool_label($c['move']) : '');
+        if (!empty($c['scope'])) $move = trim('database only ' . ($move !== '' ? '&#183; ' . $move : ''));
+        if ($move !== '') $word .= " <span class='bw-rev'>" . $move . "</span>";
         $txt = "<span style='color:" . $m['colour'] . "'>$word</span>";
 
         $out .= "<div class='bw-detr'>"
@@ -301,6 +307,23 @@ if (!function_exists('bo_render_widget')) {
             . "</div>";
     }
     $out .= "</div></div>";
+
+    /* One line on the move to the new design while it lasts: how far along,
+       and the step that waits for the owner, if any. */
+    $steps = bo_steps();
+    if ($steps) {
+      $doneN = 0; $wait = null;
+      foreach ($steps as $i => $x) {
+        if ($x['state'] === 'done') $doneN++;
+        if ($x['state'] === 'go' && $wait === null) $wait = $i + 1;
+      }
+      $out .= "<div class='bw-plan' title='" . $h(implode("\n", array_map(function ($i, $x) {
+                return ($i + 1) . '. ' . $x['text'] . ' (' . ['done' => 'done', 'now' => 'running', 'go' => 'waits for your go', 'next' => 'later'][$x['state']] . ')';
+              }, array_keys($steps), $steps))) . "'>"
+            . "New backup design: " . $doneN . " of " . count($steps) . " steps done"
+            . ($wait !== null ? " &#183; <span style='color:$amber'>step $wait waits for your go</span>" : '')
+            . "</div>";
+    }
 
     [$nextTs, $nextWhat] = bo_next_run();
     /* One action, and it goes where the answers are. There is no Duplicacy web UI

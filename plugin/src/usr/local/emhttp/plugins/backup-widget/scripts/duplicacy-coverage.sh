@@ -108,25 +108,47 @@ prev_seg() {
 # shellcheck disable=SC2012  # backup-YYYY-MM-DD.log names only
 current_log() { ls -t "$D"/logs/backup-*.log 2>/dev/null | head -1; }
 
+# A repo whose backup runs from its own script can log somewhere else, named in
+# BW_REPO_LOGS as repo=/path (the Immich media seed writes one log for days).
+repo_log() {
+  local entry
+  for entry in ${BW_REPO_LOGS:-}; do
+    [ "${entry%%=*}" = "$1" ] && { printf '%s' "${entry#*=}"; return 0; }
+  done
+  return 1
+}
+
 seed_pct() {
-  local repo="$1" st="$2" pid cwd pct log
-  log=$(current_log)
-  [ -n "$log" ] || return 1
-  local pat="duplicacy backup -storage $st"
-  [ "$st" = gdrive ] && pat="duplicacy backup -stats"
-  for pid in $(pgrep -f "$pat" 2>/dev/null); do
+  local repo="$1" st="$2" pid cwd pct log root args
+  # Real paths on both sides: appdata is a symlink into the cache pool, so a
+  # backup started under /mnt/user/appdata runs with a /mnt/cache working dir.
+  root=$(realpath "$(repo_root "$repo")" 2>/dev/null) || return 1
+  for pid in $(pgrep -f "duplicacy backup" 2>/dev/null); do
     cwd=$(readlink "/proc/$pid/cwd" 2>/dev/null)
-    [ "$cwd" = "/mnt/user/$repo" ] || continue
-    # The percentage must come from THIS repo's section of the log, not simply the
-    # last percentage in it. The log is shared by every repo in a run, and an
-    # out-of-band job writing its own log left the widget reporting 95% for a
-    # transfer that was actually at 38%.
-    pct=$(awk -v r="$repo" '
-      index($0, "=== " r " ") == 1 { inrepo = 1; last = ""; next }
-      /^=== / { inrepo = 0 }
-      inrepo && match($0, /[0-9]+\.[0-9]%$/) { last = substr($0, RSTART, RLENGTH) }
-      END { print last }
-    ' "$log")
+    [ "$(realpath "$cwd" 2>/dev/null)" = "$root" ] || continue
+    args="$(tr '\0' ' ' < "/proc/$pid/cmdline" 2>/dev/null) "
+    case "$args" in
+      *"-storage $st "*) ;;
+      *"-storage "*) continue ;;
+      # no -storage is the profile's first storage, which is gdrive here
+      *) [ "$st" = gdrive ] || continue ;;
+    esac
+    if log=$(repo_log "$repo") && [ -f "$log" ]; then
+      pct=$(tail -c 4096 "$log" | grep -oE '[0-9]+\.[0-9]%' | tail -1)
+    else
+      log=$(current_log)
+      [ -n "$log" ] || return 1
+      # The percentage must come from THIS repo's section of the log, not simply the
+      # last percentage in it. The log is shared by every repo in a run, and an
+      # out-of-band job writing its own log left the widget reporting 95% for a
+      # transfer that was actually at 38%.
+      pct=$(awk -v r="$repo" '
+        index($0, "=== " r " ") == 1 { inrepo = 1; last = ""; next }
+        /^=== / { inrepo = 0 }
+        inrepo && match($0, /[0-9]+\.[0-9]%$/) { last = substr($0, RSTART, RLENGTH) }
+        END { print last }
+      ' "$log")
+    fi
     [ -n "$pct" ] || return 1
     printf '%s' "$pct"
     return 0

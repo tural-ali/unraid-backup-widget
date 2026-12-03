@@ -11,4 +11,5 @@
 set -u
 PLUGIN=/usr/local/emhttp/plugins/backup-widget/overview.php
 [ -f "$PLUGIN" ] || exit 0
+# shellcheck disable=SC2016  # PHP code, expanded by PHP not the shell
 php -r 'require $argv[1]; exit(bo_record_history() ? 0 : 1);' "$PLUGIN"

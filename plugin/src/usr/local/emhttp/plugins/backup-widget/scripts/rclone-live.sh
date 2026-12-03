@@ -38,6 +38,7 @@ blank() { : > "$TMP"; mv "$TMP" "$OUT"; exit 0; }
 # finished run would otherwise render as if it were still in flight.
 pgrep -f "[r]clone-dropbox-sync" >/dev/null 2>&1 || blank
 
+# shellcheck disable=SC2012  # dropbox-sync-YYYY-MM-DD.log names only
 log=$(ls -t "$LOGDIR"/dropbox-sync-*.log 2>/dev/null | head -1)
 [ -n "${log:-}" ] || blank
 
