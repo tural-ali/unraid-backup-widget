@@ -300,13 +300,99 @@ if (!function_exists('bo_steps')) {
   function bo_steps() {
     $out = [];
     foreach (explode('|', bo_conf('BW_STEPS', '')) as $e) {
-      $f = explode('~', $e, 2);
+      $f = explode('~', $e, 3);
       if (count($f) < 2 || trim($f[1]) === '') continue;
       $state = trim($f[0]);
       if (!in_array($state, ['done', 'now', 'go', 'next'], true)) $state = 'next';
-      $out[] = ['state' => $state, 'text' => trim($f[1])];
+      $probe = isset($f[2]) && preg_match('/^([a-z0-9-]+):([a-z])$/', trim($f[2]), $m) ? [$m[1], $m[2]] : null;
+      $out[] = ['state' => $state, 'text' => trim($f[1]), 'probe' => $probe];
     }
     return $out;
+  }
+}
+
+if (!function_exists('bo_repo_fill')) {
+  /* Sets whose own script records how full their newest revision is, as
+     repo=dir separated by spaces. The dir holds last-revision-bytes (what the
+     newest revision holds) and target-bytes (what a full one should hold). */
+  function bo_repo_fill() {
+    $out = [];
+    foreach (preg_split('/\s+/', trim(bo_conf('BW_REPO_FILL', ''))) as $e) {
+      if (strpos($e, '=') === false) continue;
+      [$repo, $dir] = explode('=', $e, 2);
+      if ($repo !== '' && $dir !== '') $out[$repo] = rtrim($dir, '/');
+    }
+    return $out;
+  }
+}
+
+if (!function_exists('bo_live_for')) {
+  /* The running Duplicacy upload of this set to this cloud, or null. */
+  function bo_live_for($set, $cloud) {
+    $live = bo_ini('/var/local/emhttp/duplicacy.ini');
+    if (trim($live['status'] ?? '') !== 'running' || trim($live['repo'] ?? '') !== $set) return null;
+    if (!in_array(trim($live['storage'] ?? ''), bo_storage_map()[$cloud] ?? [], true)) return null;
+    return ['pct' => (float)str_replace('%', '', $live['pct'] ?? '0'), 'eta' => bo_hms($live['eta'] ?? '')];
+  }
+}
+
+if (!function_exists('bo_fill')) {
+  /* How much of a set is on a cloud, 0 to 100, or null when nothing says.
+     A set listed in BW_REPO_FILL is measured in bytes: its newest revision
+     against a full one, plus the running upload's share of the rest, since
+     Duplicacy's percentage covers only what that run adds. Otherwise coverage
+     decides: a revision is full, seedNN is NN, nothing is 0. */
+  function bo_fill($set, $cloud) {
+    $live = bo_live_for($set, $cloud);
+    $dir = bo_repo_fill()[$set] ?? null;
+    if ($dir !== null) {
+      $have = (float)trim((string)@file_get_contents("$dir/last-revision-bytes"));
+      $want = (float)trim((string)@file_get_contents("$dir/target-bytes"));
+      if ($want > 0) {
+        $f = min(1.0, max(0.0, $have / $want));
+        if ($live) $f += (1 - $f) * $live['pct'] / 100;
+        return min(100.0, $f * 100);
+      }
+    }
+    $cov = bo_ini('/var/local/emhttp/duplicacy-coverage.ini');
+    $v = null;
+    foreach (explode('|', trim($cov['cov_' . str_replace('-', '_', $set)] ?? '')) as $seg) {
+      $b = explode(':', $seg, 2);
+      if ($b[0] === $cloud) { $v = $b[1] ?? '-'; break; }
+    }
+    if ($v === null) return $live ? $live['pct'] : null;
+    if (preg_match('/^seed([0-9.]+)$/', $v, $m)) return max((float)$m[1], $live ? $live['pct'] : 0);
+    if ($v === '-' || $v === '') return $live ? $live['pct'] : 0.0;
+    return 100.0;
+  }
+}
+
+if (!function_exists('bo_step_progress')) {
+  /* One step's bar: done is full, a step not started is empty, and a running
+     step shows its probe. A running step never reads 100: it is marked done by
+     hand once its checks (a restore drill, say) have passed. */
+  function bo_step_progress($step) {
+    if ($step['state'] === 'done') return ['pct' => 100.0, 'eta' => ''];
+    $pct = 0.0; $eta = '';
+    if ($step['probe']) {
+      [$set, $cloud] = $step['probe'];
+      $pct = bo_fill($set, $cloud) ?? 0.0;
+      $live = bo_live_for($set, $cloud);
+      if ($live) $eta = $live['eta'];
+    }
+    if ($step['state'] !== 'now' && !$step['probe']) $pct = 0.0;
+    return ['pct' => min(99.0, $pct), 'eta' => $eta];
+  }
+}
+
+if (!function_exists('bo_design_progress')) {
+  /* The whole move as one number: each step weighs the same. */
+  function bo_design_progress() {
+    $steps = bo_steps();
+    if (!$steps) return null;
+    $sum = 0;
+    foreach ($steps as $x) $sum += bo_step_progress($x)['pct'];
+    return $sum / count($steps);
   }
 }
 
@@ -744,8 +830,9 @@ if (!function_exists('bo_hms')) {
   /* Duplicacy prints time left as H:MM:SS, which on a page reads as a clock
      time ("ETA 13:20:26"). Turn it into the same "13h 20m" as rclone's. */
   function bo_hms($t) {
-    if (!preg_match('/^(\d+):(\d{1,2}):(\d{1,2})$/', trim((string)$t), $m)) return trim((string)$t);
-    return bo_dur($m[1] * 3600 + $m[2] * 60 + $m[3]);
+    /* past a day it prints "3 days 19:45:43" */
+    if (!preg_match('/^(?:(\d+) days? )?(\d+):(\d{1,2}):(\d{1,2})$/', trim((string)$t), $m)) return trim((string)$t);
+    return bo_dur((int)$m[1] * 86400 + $m[2] * 3600 + $m[3] * 60 + $m[4]);
   }
 }
 
@@ -928,6 +1015,13 @@ if (!function_exists('bo_state')) {
           if (isset($have[$b[0]])) $own[$b[0]] = $have[$b[0]];
           $have[$b[0]] = isset($b[1]) ? $b[1] : '-';
           $fromPart[$b[0]] = true;
+          /* A revision is not a full copy just because it exists: Immich's first
+             upload on 2026-12-03 finished holding 849 GB of 2.4 TB, because files
+             moved while it ran. A set measured in bytes is "uploading" until full. */
+          if (isset(bo_repo_fill()[$part]) && preg_match('/^r[0-9]/', $have[$b[0]])) {
+            $fill = bo_fill($part, $b[0]);
+            if ($fill !== null && $fill < 99) $have[$b[0]] = 'seed' . number_format($fill, 1, '.', '');
+          }
         }
       }
       $partOf = [];
@@ -1626,8 +1720,11 @@ if (!function_exists('bo_render')) {
     $steps = bo_steps();
     if ($steps) {
       $doneN = count(array_filter($steps, function ($x) { return $x['state'] === 'done'; }));
+      $all = (int)round(bo_design_progress());
       $out .= "<div class='bo-plan'><div class='bo-plan-h'>" . bo_icon('refresh', 16, $p['blue'])
-            . " Moving to the new backup design <span class='bo-dim'>" . $doneN . " of " . count($steps) . " steps done</span></div>"
+            . " Moving to the new backup design <span class='bo-dim'>" . $doneN . " of " . count($steps) . " steps done</span>"
+            . "<span class='bo-plan-all'>" . $all . "%</span></div>"
+            . "<div class='bo-sbar bo-plan-bar'><i style='width:" . $all . "%'></i></div>"
             . "<div class='bo-plan-goal'>Goal: every dataset has one versioned backup and one plain synced copy, and every photo is also on Amazon.</div>";
       $look = [
         'done' => [bo_icon('check', 14, $p['green']), 'done'],
@@ -1637,10 +1734,15 @@ if (!function_exists('bo_render')) {
       ];
       foreach ($steps as $i => $step) {
         [$ico, $word] = $look[$step['state']];
+        $pr = bo_step_progress($step);
+        $pct = (int)round($pr['pct']);
+        $right = $step['state'] === 'done' ? 'done'
+               : ($pct > 0 ? $pct . '%' . ($pr['eta'] !== '' ? ' &#183; ' . $h($pr['eta']) . ' left' : '') : $word);
         $out .= "<div class='bo-step bo-step-" . $step['state'] . "'>"
               . "<div class='bo-task-b'>" . $ico . "</div>"
-              . "<div class='bo-task-t'><div class='bo-task-h'>" . ($i + 1) . ". " . $h($step['text'])
-              . " <span class='bo-dim'>&#183; " . $word . "</span></div></div></div>";
+              . "<div class='bo-task-t bo-step-t'><div class='bo-task-h'>" . ($i + 1) . ". " . $h($step['text'])
+              . " <span class='bo-dim'>&#183; " . $right . "</span></div>"
+              . "<div class='bo-sbar bo-sbar-" . $step['state'] . "'><i style='width:" . $pct . "%'></i></div></div></div>";
       }
       $out .= "</div>";
     }

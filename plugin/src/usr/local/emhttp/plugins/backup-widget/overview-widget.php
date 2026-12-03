@@ -320,8 +320,9 @@ if (!function_exists('bo_render_widget')) {
       $out .= "<div class='bw-plan' title='" . $h(implode("\n", array_map(function ($i, $x) {
                 return ($i + 1) . '. ' . $x['text'] . ' (' . ['done' => 'done', 'now' => 'running', 'go' => 'waits for your go', 'next' => 'later'][$x['state']] . ')';
               }, array_keys($steps), $steps))) . "'>"
-            . "New backup design: " . $doneN . " of " . count($steps) . " steps done"
+            . "New backup design: " . (int)round(bo_design_progress()) . "% &#183; " . $doneN . " of " . count($steps) . " steps done"
             . ($wait !== null ? " &#183; <span style='color:$amber'>step $wait waits for your go</span>" : '')
+            . "<div class='bw-qb bw-plan-b'><i style='width:" . (int)round(bo_design_progress()) . "%;background:#3b82f6'></i></div>"
             . "</div>";
     }
 

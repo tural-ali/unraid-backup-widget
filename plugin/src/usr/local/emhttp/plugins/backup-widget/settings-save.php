@@ -160,7 +160,7 @@ $body = "# backup-widget configuration\n"
 $old = is_file($path) ? @parse_ini_file($path) : [];
 $kept = '';
 foreach (['BW_MIRROR_CLASSES', 'BW_REPO_LOGS', 'BW_PARTS', 'BW_SCOPES', 'BW_EXCLUDES',
-          'BW_DESIGN', 'BW_STEPS'] as $k) {
+          'BW_DESIGN', 'BW_STEPS', 'BW_REPO_FILL'] as $k) {
   if (!is_array($old) || !isset($old[$k])) continue;
   $v = (string)$old[$k];
   if (preg_match('/["$`\\\\\r\n]/', $v)) continue;

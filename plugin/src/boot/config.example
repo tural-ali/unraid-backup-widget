@@ -49,10 +49,18 @@ BW_SCOPES=""
 # drops shows as retiring; a live cell it feeds with another tool shows as moving.
 BW_DESIGN=""
 
-# The move to that design as steps, state~text separated by a vertical bar.
+# The move to that design as steps, state~text separated by a vertical bar,
+# with an optional third field set:cloud whose fill drives the step's progress
+# bar (e.g. now~Back up Immich on Google Drive~immich-media:g).
 # States are done, now, go (waits for the owner) and next. Shown as a step list
-# on the Tools page and one line on the tile; a go step joins Needs attention.
+# with bars on the Tools page and one line with a bar on the tile; a go step
+# joins Needs attention. A running step stops at 99% until it is marked done.
 BW_STEPS=""
+
+# Sets whose own script records how full their newest revision is, as
+# repo=dir entries. The dir holds last-revision-bytes and target-bytes; such a
+# set reads as uploading, with a percentage, until its revision is full.
+BW_REPO_FILL=""
 
 # Shares the rclone mirror covers. Must match SHARES in your sync script.
 BW_MIRRORED=""

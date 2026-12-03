@@ -180,6 +180,13 @@ body.black, .black {
 .bo-step { display:flex; gap:11px; padding:10px 17px; border-top:1px solid var(--bo-border); }
 .bo-step-done .bo-task-h { font-weight:600; color:var(--bo-fg-dim); }
 .bo-step-next .bo-task-h { font-weight:600; }
+.bo-plan-all { margin-left:auto; font-size:13px; font-weight:700; color:#2563eb; }
+.bo-step-t { flex:1; }
+.bo-sbar { height:5px; border-radius:3px; background:var(--bo-line); overflow:hidden; margin-top:6px; }
+.bo-sbar i { display:block; height:100%; border-radius:3px; background:#3b82f6; transition:width .6s; }
+.bo-sbar-done i { background:#22c55e; }
+.bo-plan-bar { margin:0 17px 12px; height:7px; }
+.black .bo-plan-all { color:#60a5fa; }
 .bo-allok { margin-top:14px; padding:14px 17px; border:1px solid #bbf7d0; border-radius:13px;
   background:#f2fdf5; font-size:12.5px; font-weight:600; color:#15803d;
   display:flex; align-items:center; gap:8px; }
