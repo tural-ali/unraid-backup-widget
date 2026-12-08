@@ -18,7 +18,7 @@ TMP="$OUT.tmp"
 LOG="$D/logs/backup-$(date +%F).log"
 PLOG="$D/logs/paperless-$(date +%F).log"
 
-status="idle"; repo=""; storage=""; pct=""; speed=""; eta=""
+status="idle"; repo=""; storage=""; pct=""; speed=""; eta=""; own=""
 
 # The repo a backup process belongs to, from its working directory; fails for a
 # directory that is no known repo. Real paths count too: appdata is a symlink
@@ -33,6 +33,20 @@ repo_for_cwd() {
   done
   case "$cwd" in /mnt/user/*) printf '%s' "${cwd##*/}"; return 0 ;; esac
   return 1
+}
+
+# The file a backup process writes its output to, unless that is the nightly log
+# backup.sh shares between repos. A seed, or a set with a script of its own,
+# writes to a file of its own, and only that file holds its progress: the shared
+# log's last progress line belongs to whichever repo ran there last. The archive's
+# Google seed read "99.9%, 1 s left" on 2026-12-08 while it was at 65%, because
+# the 02:30 Dropbox run of the same repo had ended at 99.9%.
+own_output() {
+  local f
+  f=$(readlink "/proc/$1/fd/1" 2>/dev/null) || return 1
+  [ -f "$f" ] || return 1
+  case "${f##*/}" in backup-*.log) return 1 ;; esac
+  printf '%s' "$f"
 }
 
 # A repo whose backup runs from its own script and logs elsewhere (BW_REPO_LOGS).
@@ -70,6 +84,7 @@ for p in $(pgrep -f "duplicacy backup" 2>/dev/null); do
     status="running"
     storage=$(tr '\0' ' ' < "/proc/$p/cmdline" 2>/dev/null | sed -nE 's/.*-storage ([^ ]+).*/\1/p')
     [ -n "$storage" ] || storage=$(storage_for_repo "$repo")
+    own=$(own_output "$p") || own=""
     break
   fi
   repo=""
@@ -84,7 +99,7 @@ done
 # shellcheck disable=SC2012  # backup-YYYY-MM-DD.log style names only
 newest=$(ls -t "$D"/logs/*-"$(date +%F)".log "$D"/logs/backup-*.log 2>/dev/null | head -1)
 [ -n "$newest" ] || newest="$LOG"
-if [ "$status" = "running" ] && own=$(repo_log "$repo") && [ -f "$own" ]; then
+if [ "$status" = "running" ] && { [ -n "$own" ] || { own=$(repo_log "$repo") && [ -f "$own" ]; }; }; then
   # One repo per log, so its last progress line is simply its own.
   line=$(tail -n 20 "$own" | grep -E "(Uploaded|Skipped) chunk" | tail -1)
   if [ -n "$line" ]; then

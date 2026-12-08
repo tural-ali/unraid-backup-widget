@@ -118,6 +118,20 @@ repo_log() {
   return 1
 }
 
+# The file a backup process writes its output to, unless that is the nightly log
+# backup.sh shares between repos. A seed, or a set with a script of its own,
+# writes to a file of its own, and only that file holds its progress: the shared
+# log's last progress line belongs to whichever repo ran there last. The archive's
+# Google seed read "99.9%, 1 s left" on 2026-12-08 while it was at 65%, because
+# the 02:30 Dropbox run of the same repo had ended at 99.9%.
+own_output() {
+  local f
+  f=$(readlink "/proc/$1/fd/1" 2>/dev/null) || return 1
+  [ -f "$f" ] || return 1
+  case "${f##*/}" in backup-*.log) return 1 ;; esac
+  printf '%s' "$f"
+}
+
 seed_pct() {
   local repo="$1" st="$2" pid cwd pct log root args
   # Real paths on both sides: appdata is a symlink into the cache pool, so a
@@ -133,7 +147,7 @@ seed_pct() {
       # no -storage is the profile's first storage, which is gdrive here
       *) [ "$st" = gdrive ] || continue ;;
     esac
-    if log=$(repo_log "$repo") && [ -f "$log" ]; then
+    if log=$(own_output "$pid") || { log=$(repo_log "$repo") && [ -f "$log" ]; }; then
       pct=$(tail -c 4096 "$log" | grep -oE '[0-9]+\.[0-9]%' | tail -1)
     else
       log=$(current_log)
