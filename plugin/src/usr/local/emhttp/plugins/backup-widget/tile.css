@@ -26,8 +26,9 @@
 .bw2-dot:hover i { transform: scale(1.18); }
 .bw2-dot.is-ok i { background: #1f9d55; }
 .bw2-dot.is-attention i { background: #e27b0c; }
-.bw2-dot.is-running i { background: #7b8494; animation: bw2-blink 1.6s ease-in-out infinite; }
-@keyframes bw2-blink { 0%, 100% { opacity: 1; } 50% { opacity: .28; } }
+/* Dark enough to stay visible on the selected cell's grey through the whole pulse. */
+.bw2-dot.is-running i { background: #5b6271; animation: bw2-blink 1.6s ease-in-out infinite; }
+@keyframes bw2-blink { 0%, 100% { opacity: 1; } 50% { opacity: .5; } }
 
 .bw2-prow { padding: 0 2px 12px; }
 /* Detail panel, after a Time Machine destination row: logo left, a regular

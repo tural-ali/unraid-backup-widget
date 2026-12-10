@@ -46,9 +46,9 @@ function bw_tile_icon($col) {
       return "<svg class='bw2-ic' width='24' height='24' viewBox='0 0 24 24' $a>"
         . "<path d='M4.6 9.2A8 8 0 1 1 4 12'/><path d='M4.2 5.2v4.2h4.2'/><path d='M12 7.6V12l3 1.8'/></svg>";
     case 'mirror':      // folder, one arrow to the right, folder
-      return "<svg class='bw2-ic' width='40' height='24' viewBox='0 0 40 24' $a>"
-        . "<path d='M2.5 6.5h4.2l1.6 1.8h6.2v9.2h-12z'/><path d='M17 12h6'/><path d='M20.6 9.6 23 12l-2.4 2.4'/>"
-        . "<path d='M25.5 6.5h4.2l1.6 1.8h6.2v9.2h-12z'/></svg>";
+      return "<svg class='bw2-ic' width='50' height='24' viewBox='0 0 50 24' $a>"
+        . "<path d='M1.5 4h5.2l2 2.2h9.8V20h-17z'/><path d='M21.5 12h7'/><path d='M26 9.4 28.6 12 26 14.6'/>"
+        . "<path d='M31.5 4h5.2l2 2.2h9.8V20h-17z'/></svg>";
     default:            // cloud with an upward arrow
       return "<svg class='bw2-ic' width='24' height='24' viewBox='0 0 24 24' $a>"
         . "<path d='M8 17.5H6.5a4 4 0 0 1-.4-8 5.5 5.5 0 0 1 10.6-1.2A4.2 4.2 0 0 1 17.5 17.5H16'/>"
@@ -90,6 +90,16 @@ function bw_tile_when($t) {
   if ($day === date('Y-m-d', strtotime('-1 day'))) return 'Yesterday, ' . date('H:i', $t);
   if (date('Y', $t) === date('Y')) return date('D j M, H:i', $t);
   return date('j M Y, H:i', $t);
+}
+
+/* The same moment as a phrase inside a sentence: "yesterday at 04:32". */
+function bw_tile_when_phrase($t) {
+  if (!$t) return null;
+  $day = date('Y-m-d', $t);
+  if ($day === date('Y-m-d')) return 'today at ' . date('H:i', $t);
+  if ($day === date('Y-m-d', strtotime('-1 day'))) return 'yesterday at ' . date('H:i', $t);
+  if (date('Y', $t) === date('Y')) return 'on ' . date('D j M', $t) . ' at ' . date('H:i', $t);
+  return 'on ' . date('j M Y', $t) . ' at ' . date('H:i', $t);
 }
 
 function bw_tile_left($s) {   // Time Machine's wording: "About 6 hours remaining"
@@ -245,6 +255,9 @@ function bw_tile_panel($d, $row, $col, $c) {
       $o .= "<div class='bw2-bar bw2-bar-busy' role='progressbar' aria-label='Copy in progress'><i></i></div>"
           . $L('Backing up, progress Unavailable', ' bw2-pn-dim');
     }
+    // A run in progress is not yet a copy: say whether a usable one exists.
+    $prev = bw_tile_when_phrase((int)($c['last_ok'] ?? 0));
+    $o .= $L($prev ? "Last successful backup $prev" : 'First backup in progress', ' bw2-pn-dim bw2-pn-gap');
   } else {
     // Like Time Machine, the last backup shows when idle; a run shows progress.
     $o .= $L('Last backup: ' . (bw_tile_when((int)($c['last_ok'] ?? 0)) ?? 'None yet'), ' bw2-pn-gap');
