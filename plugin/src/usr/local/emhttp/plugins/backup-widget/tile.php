@@ -111,57 +111,16 @@ function bw_tile_left($s) {   // Time Machine's wording: "About 6 hours remainin
   $d = (int)round($s / 86400); return "About $d days remaining";
 }
 
-/* The tool behind a copy, as a badge at the panel's top right: a rounded,
-   outline-only box with a soft inset shadow around the tool's symbol and
-   wordmark side by side in muted grey (styles in tile.css). Picked
-   from the copy's tool text, so a tool shows only where it really runs. The
-   Amazon uploader is our own script, so it has no stamp. Widths are the
-   symbols' viewBox widths at a 20-unit height. */
-function bw_tile_stamp($tool) {
+/* The tool behind a copy, as a small muted name centred under the
+   provider's logo: a quiet detail about how the backup runs, kept out of
+   the reading path (destination, space, progress). Picked from the copy's
+   tool text, so a tool shows only where it really runs; the full tool
+   line stays as its tooltip. The Amazon uploader is our own script. */
+function bw_tile_tool_name($tool) {
   $t = strtolower((string)$tool);
-  foreach (['duplicacy' => 104, 'rclone' => 90, 'rsync' => 70] as $k => $w) {
-    if (strpos($t, $k) === false) continue;
-    $h = 16; $pw = round($w * $h / 20, 1);
-    return "<span class='bw2-stamp' role='img' title='" . bw_tile_h($tool) . "' aria-label='" . bw_tile_h($tool) . "'>"
-         . "<svg width='$pw' height='$h' viewBox='0 0 $w 20' aria-hidden='true' focusable='false'>"
-         . "<use href='#bw2-sym-$k'></use></svg></span>";
-  }
+  foreach (['duplicacy' => 'Duplicacy', 'rclone' => 'rclone', 'rsync' => 'rsync'] as $k => $name)
+    if (strpos($t, $k) !== false) return "<span class='bw2-tool-n' title='" . bw_tile_h($tool) . "'>$name</span>";
   return '';
-}
-
-/* Shared symbols for the badges, once per tile (it is redrawn whole on
-   every poll). Not display:none: a mask inside a hidden subtree does not
-   render. Colours come from currentColor, set on .bw2-stamp. */
-function bw_tile_stamp_defs() {
-  $font = "font-family='-apple-system, BlinkMacSystemFont, Segoe UI, Roboto, Helvetica, Arial, sans-serif' fill='currentColor'";
-  return <<<SVG
-<svg class='bw2-defs' width='0' height='0' aria-hidden='true' focusable='false'><defs>
-<symbol id='bw2-sym-duplicacy' viewBox='0 0 104 20'>
-<mask id='bw2-m-dup' maskUnits='userSpaceOnUse' x='0' y='0' width='20' height='20'><rect width='20' height='20' fill='#fff'/>
-<g stroke='#000' fill='none'><path stroke-width='1.1' d='M10 10L2 5.5M10 10L18 5.5M10 10V19'/>
-<path stroke-width='0.8' d='M6 3.25L14 7.75M14 3.25L6 7.75M6 7.75V16.75M2 10L10 14.5M14 7.75V16.75M18 10L10 14.5'/></g></mask>
-<polygon points='10,1 18,5.5 18,14.5 10,19 2,14.5 2,5.5' fill='currentColor' stroke='currentColor' stroke-width='1' stroke-linejoin='round' mask='url(#bw2-m-dup)'/>
-<text x='25' y='15.6' font-size='15.5' font-weight='700' textLength='78' lengthAdjust='spacing' $font>Duplicacy</text>
-</symbol>
-<symbol id='bw2-sym-rclone' viewBox='0 0 90 20'>
-<svg width='20' height='20' viewBox='119 385 66.359 66.359'><g fill='currentColor' transform='matrix(0.57336,0,0,0.57336,23.1139,331.755)'>
-<g fill-opacity='0.8' transform='matrix(1.65888,0,0,1.65888,278.227,196.518)'><path d='M0,-26.524C-2.206,-30.345 -5.416,-33.225 -9.105,-35.023C-9.577,-32.503 -10.47,-30.019 -11.823,-27.675L-13.958,-23.97C-12.536,-23.18 -11.298,-22.017 -10.425,-20.505C-7.86,-16.063 -9.383,-10.381 -13.826,-7.816C-18.268,-5.251 -23.95,-6.773 -26.515,-11.216L-30.823,-18.666L-37.775,-18.666L-41.251,-12.646L-36.94,-5.197C-31.05,5.004 -18.007,8.499 -7.806,2.609C2.394,-3.28 5.889,-16.323 0,-26.524'/></g>
-<g fill-opacity='0.55' transform='matrix(1.65888,0,0,1.65888,242.791,151.553)'><path d='M0,-30.703C-10.201,-36.592 -23.244,-33.097 -29.133,-22.897C-31.34,-19.076 -32.228,-14.856 -31.941,-10.762C-29.523,-11.613 -26.925,-12.082 -24.218,-12.082L-19.943,-12.086C-19.97,-13.712 -19.581,-15.366 -18.709,-16.877C-16.143,-21.32 -10.462,-22.843 -6.019,-20.277C-1.576,-17.712 -0.054,-12.031 -2.619,-7.588L-6.916,-0.132L-3.441,5.889L3.511,5.888L7.806,-1.57C13.696,-11.77 10.201,-24.814 0,-30.703'/></g>
-<g transform='matrix(1.65888,0,0,1.65888,214.076,150.846)'><path d='M0,23.335L-2.142,19.634C-3.537,20.471 -5.163,20.961 -6.908,20.961C-12.039,20.961 -16.198,16.802 -16.198,11.671C-16.198,6.541 -12.039,2.382 -6.908,2.382L1.697,2.376L5.174,-3.644L1.697,-9.664L-6.909,-9.656C-18.688,-9.656 -28.236,-0.107 -28.236,11.671C-28.236,23.45 -18.688,32.999 -6.909,32.999C-2.498,32.999 1.599,31.659 5,29.366C3.054,27.697 1.353,25.678 0,23.335'/></g>
-</g></svg>
-<text x='25' y='15.6' font-size='15.5' textLength='63' lengthAdjust='spacing' $font><tspan font-weight='300'>R</tspan><tspan font-weight='800'>CLONE</tspan></text>
-</symbol>
-<symbol id='bw2-sym-rsync' viewBox='0 0 70 20'>
-<svg width='20' height='20' viewBox='0 0 22 22'>
-<mask id='bw2-m-rsync' maskUnits='userSpaceOnUse' x='0' y='0' width='22' height='22'><rect width='22' height='22' fill='#fff'/>
-<g id='bw2-rsync-arrow' transform='translate(11 11) scale(1.12) translate(-11 -11)'><path d='M8.845 6.378A5.1 5.1 0 0 1 15.729 12.91' fill='none' stroke='#000' stroke-width='2.9'/><path d='M7.661 3.84L10.028 8.915L5.945 7.73Z' fill='#000'/></g>
-<use href='#bw2-rsync-arrow' transform='rotate(180 11 11)'></use></mask>
-<circle cx='11' cy='11' r='10.5' fill='currentColor' mask='url(#bw2-m-rsync)'/>
-</svg>
-<text x='25' y='15' font-size='17' font-weight='500' textLength='44' lengthAdjust='spacing' $font>rsync</text>
-</symbol>
-</defs></svg>
-SVG;
 }
 
 /* Provider logos for the panel's left column, 32 px, XML-safe inline SVG. */
@@ -229,7 +188,7 @@ function bw_tile_panel($d, $row, $col, $c) {
   [$dest, $acct, $space] = bw_tile_dest($key, $d);
   $L = function ($text, $cls = '') { return "<div class='bw2-pn-l$cls'>" . bw_tile_h($text) . "</div>"; };
   $o = "<div class='bw2-pn' data-cell='" . bw_tile_h("$row.$col") . "' hidden='hidden'>"
-     . "<div class='bw2-pn-ic'>" . bw_tile_logo($key) . "</div><div class='bw2-pn-b'>";
+     . "<div class='bw2-pn-ic'>" . bw_tile_logo($key) . bw_tile_tool_name($c['tool'] ?? '') . "</div><div class='bw2-pn-b'>";
   $o .= "<div class='bw2-pn-t'>" . bw_tile_h($dest . ($acct ? " \u{2013} $acct" : '')) . "</div>";
   $o .= $L($space, ' bw2-pn-dim');
 
@@ -268,7 +227,7 @@ function bw_tile_panel($d, $row, $col, $c) {
     }
   }
   foreach (($c['alerts'] ?? []) as $a) $o .= $L($a, ' bw2-pn-alert');
-  return $o . "</div>" . bw_tile_stamp($c['tool'] ?? '') . "</div>";
+  return $o . "</div></div>";
 }
 
 function bw_tile_body() {
@@ -277,7 +236,7 @@ function bw_tile_body() {
   // threw and blanked the whole dashboard on 2026-12-10. Divs on a CSS grid.
   $d = bw_tile_load();
   $words = ['ok' => 'successful', 'attention' => 'needs attention', 'running' => 'backup running'];
-  $o = "<div class='bw2' id='bw2' data-updated='" . bw_tile_h((int)($d['updated'] ?? 0)) . "'>" . bw_tile_stamp_defs();
+  $o = "<div class='bw2' id='bw2' data-updated='" . bw_tile_h((int)($d['updated'] ?? 0)) . "'>";
   $o .= "<div class='bw2-r bw2-hd'><span></span>";
   foreach (bw_tile_cols() as $k => $col)
     $o .= "<span class='bw2-colh'>" . bw_tile_icon($k) . "<span class='bw2-coll'>" . bw_tile_h($col['label']) . "</span></span>";

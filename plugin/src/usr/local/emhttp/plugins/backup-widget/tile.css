@@ -37,22 +37,17 @@
   background: rgba(127, 127, 127, .10); font-size: 13px; line-height: 19px; animation: bw2-open .16s ease-out; }
 .bw2-pn[hidden] { display: none; }
 @keyframes bw2-open { from { opacity: 0; transform: translateY(-3px); } to { opacity: 1; transform: none; } }
-.bw2-pn-ic { flex: none; width: 36px; padding-top: 1px; display: flex; flex-direction: column; align-items: center; }
+.bw2-pn-ic { flex: none; width: 48px; padding-top: 1px; display: flex; flex-direction: column; align-items: center; }
 .bw2-logo { display: block; width: 32px; height: 32px; }
 .bw2-pn-b { flex: 1; min-width: 0; }
 .bw2-pn-t { font-size: 15px; line-height: 21px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .bw2-pn-dim { opacity: .62; }
 .bw2-pn-gap { margin-top: 4px; }
 .bw2-pn-alert { color: #c05f00; font-weight: 600; margin-top: 2px; }
-/* The tool behind the copy, as a badge at the panel's top right: outline
-   only, rounded, a soft inset shadow, and the tool's symbol and wordmark
-   side by side in muted grey (Duplicacy's cube, rclone's official symbol,
-   rsync's arrows), drawn as one-colour vectors in tile.php. */
-.bw2-defs { position: absolute; width: 0; height: 0; overflow: hidden; }
-.bw2-stamp { flex: none; align-self: flex-start; margin: -3px 0 0 10px; padding: 6px 10px; line-height: 0;
-  color: #9b9b9b; border: 1px solid rgba(127, 127, 127, .32); border-radius: 9px;
-  box-shadow: inset 0 1px 3px rgba(0, 0, 0, .13); -webkit-user-select: none; user-select: none; }
-.bw2-stamp svg { display: block; overflow: visible; }
+/* The tool behind the copy as a small muted name centred under the
+   destination's logo; not selectable, so it reads as a label. */
+.bw2-tool-n { margin-top: 6px; font-size: 10px; line-height: 12px; white-space: nowrap; opacity: .55;
+  -webkit-user-select: none; user-select: none; }
 .bw2-bar { position: relative; height: 6px; margin: 8px 0 6px; border-radius: 3px; background: rgba(127, 127, 127, .25); overflow: hidden; }
 .bw2-bar i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 3px; background: #2f7cf6; transition: width .6s ease; }
 .bw2-bar-busy i { width: 30%; animation: bw2-busy 1.4s ease-in-out infinite; }
