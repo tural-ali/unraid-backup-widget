@@ -272,40 +272,16 @@ read -r state last pct eta speed <<< "$head"
 first=false; [ "$state" = running ] && [ ! -f /mnt/user/appdata/archive-gdrive-backup/SEEDED ] && first=true
 emit archive.versioned "$state" g "$last" "$first" "$pct" - - "$eta" "$speed" "$(alerts_json "$alert")" null "$tool_dup"
 
-# Immich, versioned: media originals AND a matching database backup ------------
-# The database set's log has no leading timestamps; its run lines end in date(1)
-# output, so it is read here rather than by job_events.
-immich_db_fail() {
-  local f
-  f=$(ls "$LOGS"/immich-20??-??-??.log 2>/dev/null | sort | tail -n 7 | xargs -r cat 2>/dev/null | awk -v g="$BW_STORAGE_G" '
-    function when(s,  a, mon) {
-      if (!match(s, /[A-Z][a-z][a-z] +[0-9]+ [0-9]+:[0-9]+:[0-9]+ [A-Z]+ [0-9]+/)) return 0
-      split(substr(s, RSTART, RLENGTH), a, / +/)
-      mon = index("JanFebMarAprMayJunJulAugSepOctNovDec", a[1]); mon = (mon + 2) / 3
-      split(a[3], t, ":")
-      return mktime(a[5] " " mon " " a[2] " " t[1] " " t[2] " " t[3])
-    }
-    /^=== Immich state backup completed/ { ok = when($0) }
-    $0 ~ ("^=== " g " backup FAILED") { f = when($0); m = "the Google Drive upload failed" }
-    /^=== Immich backup ABORTED/ { f = when($0); m = $0; sub(/^=== Immich backup ABORTED [^:]*: */, "", m); sub(/ ===$/, "", m) }
-    END { if (f > ok) printf "Failed %s: %s", strftime("%-d %b %H:%M", f), m }')
-  printf '%s' "$f"
-}
-IFS=$'\t' read -r mhead malert < <(versioned_part immich-media immich_media tower-immich-media 30 \
+# Immich, versioned: media originals with the database dump in the same revision
+# Since 2026-12-10 the database lives only with its media: every tower-immich-media
+# revision carries state/immich-db.sql.gz, dumped while the worker was stopped. The
+# separate database-only set (tower-immich, immich-backup.sh) is retired.
+IFS=$'\t' read -r head alert < <(versioned_part immich-media immich_media tower-immich-media 30 \
   "$(fail_after_ok "$LOGS/immich-media-20??-??-??.log" '^=== Immich media backup .* started' '^=== Immich media backup .* completed')")
-IFS=$'\t' read -r dhead dalert < <(versioned_part immich immich tower-immich 30 "$(immich_db_fail)")
-read -r mstate mlast mpct meta mspeed <<< "$mhead"
-read -r dstate dlast dpct deta dspeed <<< "$dhead"
-last=$mlast; [ "$dlast" -lt "$last" ] && last=$dlast
-if [ "$mstate" = running ]; then state=running; pct=$mpct; eta=$meta; speed=$mspeed
-elif [ "$dstate" = running ]; then state=running; pct=$dpct; eta=$deta; speed=$dspeed
-elif [ "$mstate" = attention ] || [ "$dstate" = attention ]; then state=attention; pct=-; eta=-; speed=-
-else state=ok; pct=-; eta=-; speed=-; fi
+read -r state last pct eta speed <<< "$head"
 first=false; [ "$state" = running ] && [ "$last" -eq 0 ] && first=true
-parts=$(jq -cn --arg ms "$mstate" --argjson ml "$mlast" --arg ds "$dstate" --argjson dl "$dlast" \
-  '[{name: "Media", state: $ms, last_ok: $ml}, {name: "Database", state: $ds, last_ok: $dl}]')
 emit immich.versioned "$state" g "$last" "$first" "$pct" - - "$eta" "$speed" \
-  "$(alerts_json "${malert:+Media: $malert}" "${dalert:+Database: $dalert}")" "$parts" "$tool_dup, media and database"
+  "$(alerts_json "$alert")" null "$tool_dup, photos with their database"
 
 # Paperless and appdata, versioned ----------------------------------------------
 IFS=$'\t' read -r head alert < <(versioned_part paperless paperless tower-paperless 4 "")
