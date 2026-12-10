@@ -1,0 +1,4 @@
+build/
+dist/
+TowerBackups.xcodeproj/
+Config/Local.xcconfig

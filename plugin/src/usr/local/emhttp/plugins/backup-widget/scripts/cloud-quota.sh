@@ -1,7 +1,7 @@
 #!/bin/bash
 # Per-provider storage headroom for the dashboard.
 #
-# One rclone "about" call per remote, so three API calls per run - cheap enough
+# One rclone "about" call and one account lookup per remote - cheap enough
 # hourly, far too expensive per page render. Hence the cached ini like every other
 # collector here.
 #
@@ -28,8 +28,28 @@ TMP="$OUT.tmp"
 RC="$RCLONE_DIR/bin/rclone"
 RCONF="$RCLONE_DIR/config/rclone.conf"
 
-# remote:key - key matches the cloud letters the renderers already use
-REMOTES="Gdrive:g dropbox:d"
+# remote:key - key matches the cloud letters the renderers already use.
+# dropbox2 (d2) is the second Dropbox account, added 2026-12-10 for the tile.
+REMOTES="Gdrive:g dropbox:d dropbox2:d2"
+
+# The account a remote is signed in to (its email), for the tile's details.
+# rclone has no command for it on Drive or Dropbox, so ask the provider directly
+# with the remote's own access token, which the "about" call just before it
+# has refreshed. The token goes in through a file descriptor, never argv.
+account_of() {
+  local remote="$1" type tok
+  type=$("$RC" --config "$RCONF" config dump 2>/dev/null | jq -r --arg r "$remote" '.[$r].type // empty')
+  tok=$("$RC" --config "$RCONF" config dump 2>/dev/null | jq -r --arg r "$remote" '.[$r].token // empty' | jq -r '.access_token // empty' 2>/dev/null)
+  [ -n "$tok" ] || return 0
+  case "$type" in
+    dropbox)
+      curl -s -m 20 -X POST https://api.dropboxapi.com/2/users/get_current_account \
+        -H @<(printf 'Authorization: Bearer %s\n' "$tok") | jq -r '.email // empty' 2>/dev/null ;;
+    drive)
+      curl -s -m 20 'https://www.googleapis.com/drive/v3/about?fields=user(emailAddress)' \
+        -H @<(printf 'Authorization: Bearer %s\n' "$tok") | jq -r '.user.emailAddress // empty' 2>/dev/null ;;
+  esac | tr -dc 'A-Za-z0-9@._+-' | head -c 120
+}
 
 now=$(date +%s)
 
@@ -68,6 +88,11 @@ for pair in $REMOTES; do
     # total is not, and a made-up total would produce a made-up percentage.
     [ -n "$free" ] || { [ -n "$total" ] && [ -n "$used" ] && free=$((total - used)); }
   fi
+
+  # The account, or last run's if the lookup failed this time.
+  account=$(account_of "$remote")
+  [ -n "$account" ] || account=$(sed -n "s/^q_${key}_account=\"\(.*\)\"$/\1/p" "$OUT" 2>/dev/null | head -1)
+  [ -n "$account" ] && echo "q_${key}_account=\"$account\"" >> "$TMP"
 
   # "ok" must mean the numbers are there. Reporting ok with empty fields is how a
   # renderer ends up drawing 0 bytes free and implying a full disk.

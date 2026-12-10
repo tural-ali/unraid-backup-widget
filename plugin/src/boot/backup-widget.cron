@@ -10,6 +10,9 @@
 # directly, in-process, which is the only way to move like a CPU graph.
 * * * * * bash /boot/config/plugins/backup-widget/scripts/duplicacy-status.sh >/dev/null 2>&1
 * * * * * bash /boot/config/plugins/backup-widget/scripts/rclone-live.sh >/dev/null 2>&1
+# One status per backup copy for the dashboard tile: lock files, the jobs' own
+# logs and Duplicacy's local snapshot cache only, no cloud calls.
+* * * * * bash /boot/config/plugins/backup-widget/scripts/copy-status.sh >/dev/null 2>&1
 */5 * * * * bash /boot/config/plugins/backup-widget/scripts/rclone-progress.sh >/dev/null 2>&1
 5 */6 * * * bash /boot/config/plugins/backup-widget/scripts/duplicacy-coverage.sh >/dev/null 2>&1
 7 */6 * * * bash /boot/config/plugins/backup-widget/scripts/backup-inventory.sh >/dev/null 2>&1

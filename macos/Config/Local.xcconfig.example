@@ -1,0 +1,4 @@
+// Copy to Local.xcconfig (git-ignored) and set your Tower's Tailscale name.
+// The widget reads https://$(TOWER_HOST):7443/widget.json and opens
+// https://$(TOWER_HOST)/Dashboard when clicked.
+TOWER_HOST = tower.example.ts.net

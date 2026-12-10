@@ -6,6 +6,10 @@ An Unraid dashboard tile and full-page overview that answers three questions at 
 - Which datasets have every copy they are supposed to have?
 - Which ones are still missing a copy, and where?
 
+The dashboard tile is a grid of datasets by backup type (versioned, 1-way mirror, 1-way upload) with one status dot per copy: green succeeded, orange needs attention, grey blinking running.
+Clicking a dot opens a Time Machine style panel under its row: destination and account, space left, progress and speed, last backup.
+A matching macOS desktop widget lives in [`macos/`](macos/README.md).
+
 It **reports on** backups. It does not run them, schedule them, or hold their credentials.
 Duplicacy and rclone stay exactly where they were, under your control; this reads their
 output.
@@ -102,15 +106,20 @@ plugin/src/                   the actual sources
     overview-widget.php       compact tile renderer
     overview-live.php         1s JSON endpoint
     overview-poll.php         30s page endpoint
-    widget-poll.php           30s tile endpoint
+    widget-poll.php           30s endpoint of the previous tile (unused by the dashboard)
+    tile.php                  dashboard tile renderer (dot grid + detail panels)
+    tile-poll.php             15s tile endpoint
+    tile.css, tile.js         tile style and behaviour, loaded by URL
     settings-save.php         validating POST handler for the settings form
     BackupOverview.page       Tools page
     BackupWidget.page         dashboard tile
     BackupSettings.page       Settings → Utilities page
-    scripts/                  the cron collectors
+    scripts/                  the cron collectors (copy-status.sh feeds the tile
+                              and the macOS widget every minute)
   boot/
     backup-widget.cron        collector schedule
     config.example            documented defaults
+macos/                        macOS desktop widget (WidgetKit), see macos/README.md
 tools/build-plg.sh            refreshes the manifest payloads from src/ (--check verifies)
 reference/                    the host's own backup jobs, for context only
 docs/                         architecture, decisions, operations

@@ -1,0 +1,64 @@
+/* Dashboard tile (tile.php). Scoped under .bw2.
+   Colours work on Unraid's light and dark themes: text and lines use the
+   theme's own colour, dots use fixed hues that pass 3:1 on both. */
+
+.bw2 { padding: 0 4px; }
+.bw2-r { display: grid; grid-template-columns: 34% 22% 22% 22%; align-items: center; }
+.bw2-hd { padding: 2px 0 10px; }
+.bw2-colh { display: flex; flex-direction: column; align-items: center; gap: 4px; }
+.bw2-ic { display: block; height: 24px; opacity: .78; }
+.bw2-coll { font-size: 11px; line-height: 14px; opacity: .62; white-space: nowrap; }
+
+.bw2-row { border-top: 1px solid rgba(127, 127, 127, .28); min-height: 52px; }
+.bw2-rh { font-size: 15px; line-height: 20px; padding-left: 2px; }
+.bw2-cell { display: flex; justify-content: center; }
+
+/* Unraid styles every button[type="button"] (border, gradient, margin,
+   min-width 86px, uppercase); ".bw2 .bw2-cell button" outranks it. */
+.bw2 .bw2-cell button.bw2-dot { box-sizing: border-box; display: inline-flex; align-items: center; justify-content: center;
+  width: 48px; height: 44px; min-width: 0; margin: 0; padding: 0; border: 0; border-radius: 10px;
+  background: transparent; box-shadow: none; color: inherit; font: inherit; letter-spacing: normal;
+  text-transform: none; cursor: pointer; outline: none; }
+.bw2 .bw2-cell button.bw2-dot:hover { background: rgba(127, 127, 127, .10); color: inherit; }
+.bw2 .bw2-cell button.bw2-dot:focus-visible { outline: 2px solid #3b82f6; outline-offset: -2px; }
+.bw2 .bw2-cell button.bw2-dot[aria-expanded='true'] { background: rgba(127, 127, 127, .16); }
+.bw2-dot i { display: block; width: 14px; height: 14px; border-radius: 50%; transition: transform .15s ease; }
+.bw2-dot:hover i { transform: scale(1.18); }
+.bw2-dot.is-ok i { background: #1f9d55; }
+.bw2-dot.is-attention i { background: #e27b0c; }
+.bw2-dot.is-running i { background: #7b8494; animation: bw2-blink 1.6s ease-in-out infinite; }
+@keyframes bw2-blink { 0%, 100% { opacity: 1; } 50% { opacity: .28; } }
+
+.bw2-prow { padding: 0 2px 12px; }
+/* Detail panel, after a Time Machine destination row: logo left, a regular
+   weight title, muted secondary lines, a thin blue progress bar. */
+.bw2-pn { display: flex; gap: 14px; align-items: flex-start; padding: 12px 16px 12px 14px; border-radius: 12px;
+  background: rgba(127, 127, 127, .10); font-size: 13px; line-height: 19px; animation: bw2-open .16s ease-out; }
+.bw2-pn[hidden] { display: none; }
+@keyframes bw2-open { from { opacity: 0; transform: translateY(-3px); } to { opacity: 1; transform: none; } }
+.bw2-pn-ic { flex: none; width: 36px; padding-top: 1px; display: flex; flex-direction: column; align-items: center; }
+.bw2-logo { display: block; width: 32px; height: 32px; }
+.bw2-pn-b { flex: 1; min-width: 0; }
+.bw2-pn-t { font-size: 15px; line-height: 21px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bw2-pn-dim { opacity: .62; }
+.bw2-pn-gap { margin-top: 4px; }
+.bw2-pn-alert { color: #c05f00; font-weight: 600; margin-top: 2px; }
+/* The tool behind the copy, as a muted logo under the provider's: rclone's
+   official symbol (github.com/rclone/rclone graphics/logo) and Duplicacy's
+   logo (duplicacy.com/img/duplicacy.png, 40 px). Kept here as data URIs so
+   the browser caches them once instead of every panel carrying a copy. */
+.bw2-tool { display: block; width: 20px; height: 20px; margin-top: 10px; background: center / contain no-repeat;
+  filter: grayscale(1); opacity: .45; }
+.bw2-tool-rclone { background-image: url("data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjExOSAzODUgNjYuMzU5IDY2LjM1OSI+PGcgdHJhbnNmb3JtPSJtYXRyaXgoMC41NzMzNiwwLDAsMC41NzMzNiwyMy4xMTM5LDMzMS43NTUpIj48ZyB0cmFuc2Zvcm09Im1hdHJpeCgxLjY1ODg4LDAsMCwxLjY1ODg4LDI3OC4yMjcsMTk2LjUxOCkiPjxwYXRoIGQ9Ik0wLC0yNi41MjRDLTIuMjA2LC0zMC4zNDUgLTUuNDE2LC0zMy4yMjUgLTkuMTA1LC0zNS4wMjNDLTkuNTc3LC0zMi41MDMgLTEwLjQ3LC0zMC4wMTkgLTExLjgyMywtMjcuNjc1TC0xMy45NTgsLTIzLjk3Qy0xMi41MzYsLTIzLjE4IC0xMS4yOTgsLTIyLjAxNyAtMTAuNDI1LC0yMC41MDVDLTcuODYsLTE2LjA2MyAtOS4zODMsLTEwLjM4MSAtMTMuODI2LC03LjgxNkMtMTguMjY4LC01LjI1MSAtMjMuOTUsLTYuNzczIC0yNi41MTUsLTExLjIxNkwtMzAuODIzLC0xOC42NjZMLTM3Ljc3NSwtMTguNjY2TC00MS4yNTEsLTEyLjY0NkwtMzYuOTQsLTUuMTk3Qy0zMS4wNSw1LjAwNCAtMTguMDA3LDguNDk5IC03LjgwNiwyLjYwOUMyLjM5NCwtMy4yOCA1Ljg4OSwtMTYuMzIzIDAsLTI2LjUyNCIgZmlsbD0iIzcwY2FmMiIvPjwvZz48ZyB0cmFuc2Zvcm09Im1hdHJpeCgxLjY1ODg4LDAsMCwxLjY1ODg4LDI0Mi43OTEsMTUxLjU1MykiPjxwYXRoIGQ9Ik0wLC0zMC43MDNDLTEwLjIwMSwtMzYuNTkyIC0yMy4yNDQsLTMzLjA5NyAtMjkuMTMzLC0yMi44OTdDLTMxLjM0LC0xOS4wNzYgLTMyLjIyOCwtMTQuODU2IC0zMS45NDEsLTEwLjc2MkMtMjkuNTIzLC0xMS42MTMgLTI2LjkyNSwtMTIuMDgyIC0yNC4yMTgsLTEyLjA4MkwtMTkuOTQzLC0xMi4wODZDLTE5Ljk3LC0xMy43MTIgLTE5LjU4MSwtMTUuMzY2IC0xOC43MDksLTE2Ljg3N0MtMTYuMTQzLC0yMS4zMiAtMTAuNDYyLC0yMi44NDMgLTYuMDE5LC0yMC4yNzdDLTEuNTc2LC0xNy43MTIgLTAuMDU0LC0xMi4wMzEgLTIuNjE5LC03LjU4OEwtNi45MTYsLTAuMTMyTC0zLjQ0MSw1Ljg4OUwzLjUxMSw1Ljg4OEw3LjgwNiwtMS41N0MxMy42OTYsLTExLjc3IDEwLjIwMSwtMjQuODE0IDAsLTMwLjcwMyIgZmlsbD0iI2I0ZTNmOSIvPjwvZz48ZyB0cmFuc2Zvcm09Im1hdHJpeCgxLjY1ODg4LDAsMCwxLjY1ODg4LDIxNC4wNzYsMTUwLjg0NikiPjxwYXRoIGQ9Ik0wLDIzLjMzNUwtMi4xNDIsMTkuNjM0Qy0zLjUzNywyMC40NzEgLTUuMTYzLDIwLjk2MSAtNi45MDgsMjAuOTYxQy0xMi4wMzksMjAuOTYxIC0xNi4xOTgsMTYuODAyIC0xNi4xOTgsMTEuNjcxQy0xNi4xOTgsNi41NDEgLTEyLjAzOSwyLjM4MiAtNi45MDgsMi4zODJMMS42OTcsMi4zNzZMNS4xNzQsLTMuNjQ0TDEuNjk3LC05LjY2NEwtNi45MDksLTkuNjU2Qy0xOC42ODgsLTkuNjU2IC0yOC4yMzYsLTAuMTA3IC0yOC4yMzYsMTEuNjcxQy0yOC4yMzYsMjMuNDUgLTE4LjY4OCwzMi45OTkgLTYuOTA5LDMyLjk5OUMtMi40OTgsMzIuOTk5IDEuNTk5LDMxLjY1OSA1LDI5LjM2NkMzLjA1NCwyNy42OTcgMS4zNTMsMjUuNjc4IDAsMjMuMzM1IiBmaWxsPSIjM2Y3OWFkIi8+PC9nPjwvZz48L3N2Zz4K"); }
+.bw2-tool-duplicacy { background-image: url("data:image/png;base64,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"); }
+/* The green cube turns near-white in grey; darken it to match rclone's tone. */
+.bw2-tool-duplicacy { filter: grayscale(1) brightness(.62) contrast(1.25); }
+.bw2-bar { position: relative; height: 6px; margin: 8px 0 6px; border-radius: 3px; background: rgba(127, 127, 127, .25); overflow: hidden; }
+.bw2-bar i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 3px; background: #2f7cf6; transition: width .6s ease; }
+.bw2-bar-busy i { width: 30%; animation: bw2-busy 1.4s ease-in-out infinite; }
+@keyframes bw2-busy { from { left: -30%; } to { left: 100%; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .bw2-dot.is-running i, .bw2-pn, .bw2-bar-busy i { animation: none; }
+  .bw2-dot i, .bw2-bar i { transition: none; }
+}
