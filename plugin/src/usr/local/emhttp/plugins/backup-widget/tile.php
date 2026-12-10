@@ -101,13 +101,15 @@ function bw_tile_left($s) {   // Time Machine's wording: "About 6 hours remainin
   $d = (int)round($s / 86400); return "About $d days remaining";
 }
 
-/* The tool's logo under the provider's (styles in tile.css); the tool and
-   method stay available as its tooltip and accessible name. The Amazon
-   uploader is our own script, so it has no logo. */
+/* The tool's logo under the provider's (styles in tile.css), named in small
+   text below it; the tool and method stay available as its tooltip. The
+   Amazon uploader is our own script, so it has no logo. */
 function bw_tile_tool_logo($col, $tool) {
-  $cls = ['versioned' => 'duplicacy', 'mirror' => 'rclone'][$col] ?? null;
-  if (!$cls) return '';
-  return "<span class='bw2-tool bw2-tool-$cls' role='img' title='" . bw_tile_h($tool) . "' aria-label='" . bw_tile_h($tool) . "'></span>";
+  $tools = ['versioned' => ['duplicacy', 'Duplicacy'], 'mirror' => ['rclone', 'rclone']];
+  if (!isset($tools[$col])) return '';
+  [$cls, $name] = $tools[$col];
+  return "<span class='bw2-toolw' title='" . bw_tile_h($tool) . "'><span class='bw2-tool bw2-tool-$cls' aria-hidden='true'></span>"
+       . "<span class='bw2-tool-n'>$name</span></span>";
 }
 
 /* Provider logos for the panel's left column, 32 px, XML-safe inline SVG. */
